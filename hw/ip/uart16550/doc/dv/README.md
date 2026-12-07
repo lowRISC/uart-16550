@@ -47,8 +47,8 @@ Expected behaviour comes from these sources, not from the RTL:
    linked from the README has not been checked against this one.
 2. The wrapper exceptions in [`README.md`](../../README.md) and [`registers.md`](../registers.md).
    Where they differ from the datasheet, the wrapper documents win.
-3. OpenTitan UART [programmer's guide](../../../../vendor/lowrisc_ip/ip/uart/doc/programmers_guide.md)
-   and [theory of operation](../../../../vendor/lowrisc_ip/ip/uart/doc/theory_of_operation.md),
+3. OpenTitan UART [programmer's guide](../../../../../vendor/opentitan/ip/uart/doc/programmers_guide.md)
+   and [theory of operation](../../../../../vendor/opentitan/ip/uart/doc/theory_of_operation.md),
    for the baud rate and receiver sampling.
 
 The contract is pinned to commit `356f09deec62b49c76384ffb085c2d559354ae38`.
@@ -204,7 +204,7 @@ The smoke therefore checks in two phases:
 
 The datasheet and wrapper documents do not describe the alert. The wrapped OpenTitan UART has
 one alert, `fatal_fault`, raised on a fatal TL-UL bus integrity fault
-(`hw/vendor/lowrisc_ip/ip/uart/doc/interfaces.md`); the smoke sends only well-formed accesses, and
+(`vendor/opentitan/ip/uart/doc/interfaces.md`); the smoke sends only well-formed accesses, and
 the wrapper README says request integrity errors are ignored, so no alert is expected.
 
 ## Bench
@@ -235,8 +235,9 @@ The bench reuses OpenTitan DV components without the full CIP layer:
 - The environment is a plain `uvm_env`/`uvm_test`; `dv_base_env` and its register model are not
   used. `tlul_assert` is bound to the DUT's TL-UL port (`tb/uart16550_bind.sv`).
 - The OpenTitan DV libraries and DVSim configuration are vendored from OpenTitan `012fb0fe` (the
-  existing lock) into `hw/vendor/lowrisc_ip/dv`, with no RTL change. If PR #14 moves the vendor
-  directory, `dv_root` in `hw/dv/tools/dvsim/common_sim_cfg.hjson` moves with it.
+  existing lock) into `vendor/opentitan/dv`, using `vendor/opentitan.vendor.hjson`.
+  The `dv_root` in `hw/dv/tools/dvsim/common_sim_cfg.hjson` uses this location after the
+  vendor-directory move on `main`; the imported DV sources are unchanged.
 
 | File | Content |
 |-|-|
