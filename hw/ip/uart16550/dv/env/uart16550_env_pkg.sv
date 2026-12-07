@@ -4,15 +4,20 @@
 
 // V1 smoke environment for the UART 16550 wrapper.
 //
-// A plain uvm_env reusing the OpenTitan tl_agent, uart_agent and alert_agent. There is no RAL
-// model and no CIP layer (see doc/dv/README.md, "Planned bench"). Expected values come from the
-// test contract in doc/dv/README.md, not from the RTL.
+// A plain uvm_env reusing OpenTitan agents and CSR sequences without the CIP layer.
+// Generated RAL models come from the wrapper HJSON; smoke expectations are in
+// doc/dv/smoke_contract.md.
 package uart16550_env_pkg;
   import uvm_pkg::*;
   import dv_utils_pkg::*;
   import tl_agent_pkg::*;
   import uart_agent_pkg::*;
   import alert_agent_pkg::*;
+  import dv_base_reg_pkg::*;
+  import csr_utils_pkg::*;
+  import uart16550_main_ral_pkg::*;
+  import uart16550_dl_ral_pkg::*;
+  import uart16550_wo_ral_pkg::*;
 
   `include "uvm_macros.svh"
   `include "dv_macros.svh"
@@ -33,5 +38,6 @@ package uart16550_env_pkg;
   localparam int unsigned AlertInitTimeoutClks = 1000;
 
   `include "uart16550_env_cfg.sv"
+  `include "uart16550_reg_frontdoor.sv"
   `include "uart16550_env.sv"
 endpackage

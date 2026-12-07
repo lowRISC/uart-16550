@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // V1 smoke test. Inputs, expected values and limits are those of the test contract in
-// doc/dv/README.md ("Smoke test contract"); step numbers below refer to its table.
+// doc/dv/smoke_contract.md; step numbers below refer to its table.
 //
 // Negative controls (off by default): +smoke_fault=<name> alters the stimulus only. The expected
 // values always come from the constants below.
@@ -37,7 +37,7 @@ class uart16550_smoke_test extends uvm_test;
   localparam bit [7:0] LsrErrorBits = 8'h9E;
 
   // Printed only when every step and end check has run; DVSim requires it to pass.
-  localparam string EndMarker = "UART16550_SMOKE_END_CHECKS_DONE";
+  localparam string EndMarker = "UART16550_TEST_END_CHECKS_DONE";
 
   string       fault;
   int unsigned rx_bytes_checked;
@@ -115,6 +115,7 @@ class uart16550_smoke_test extends uvm_test;
     csr_wr(LCR, 32'h03);
     csr_rd_check(LCR, 32'h03, "LCR (DLAB=0)");
     csr_wr(IIR_FCR, 32'h07);
+    csr_rd_check(IIR_FCR, 32'hc1, "IIR FIFO enable");
     csr_wr(SCR, 32'hA5);
     csr_rd_check(SCR, 32'hA5, "SCR");
 
@@ -221,37 +222,11 @@ class uart16550_smoke_test extends uvm_test;
     cfg.m_uart_agent_cfg.en_rx_monitor = 1'b1;
   endtask
 
-  // One TL-UL access: PutFullData or Get, a_size 2, a_mask 0xF, word aligned (contract "Bus").
-  // The limit starts when the request is issued and includes waiting for a_ready.
-  virtual task csr_access(bit write, bit [31:0] addr, bit [31:0] wdata, output bit [31:0] rdata);
-    tl_host_single_seq#() seq = tl_host_single_seq#()::type_id::create("seq");
-    seq.min_req_delay          = 0;
-    seq.max_req_delay          = 0;
-    seq.control_addr_alignment = 1;
-    seq.control_rand_size      = 1;
-    seq.control_rand_opcode    = 1;
-    `DV_CHECK_RANDOMIZE_WITH_FATAL(seq,
-        write  == local::write;
-        addr   == local::addr;
-        data   == local::wdata;
-        mask   == 4'hF;
-        size   == 2;
-        opcode == (local::write ? tlul_pkg::PutFullData : tlul_pkg::Get);)
-    fork begin : isolation_fork
-      fork
-        seq.start(env.m_tl_agent.sequencer);
-        begin
-          cfg.clk_rst_vif.wait_clks(TlTimeoutClks);
-          `uvm_fatal(`gfn, $sformatf("No TL-UL response within %0d clocks (addr 0x%02x)",
-                                     TlTimeoutClks, addr))
-        end
-      join_any
-      disable fork;
-    end join
-    if (seq.rsp.d_error !== 1'b0) begin
-      `uvm_error(`gfn, $sformatf("d_error on %s of addr 0x%02x", write ? "write" : "read", addr))
-    end
-    rdata = seq.rsp.d_data;
+  // Full-word accesses for the smoke; the RAL frontdoor shares this bounded TL transport.
+  virtual task csr_access(bit write, bit [31:0] addr, bit [31:0] wdata,
+                          output bit [31:0] rdata);
+    bit error;
+    cfg.tl_access(write, addr, wdata, rdata, error);
   endtask
 
   virtual task csr_wr(bit [31:0] addr, bit [31:0] data);

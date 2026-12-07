@@ -43,6 +43,12 @@ COMMANDS: list[list[str]] = [
         "hw/ip/uart16550/rdl/uart16550_dl.rdl",
         "hw/ip/uart16550/data/uart16550_dl.hjson"
     ],
+    # UVM register models generated from the same three authoritative register views.
+    *[
+        ["vendor/opentitan/util/regtool.py", "-s", "-t", "hw/ip/uart16550/dv/ral",
+         f"hw/ip/uart16550/data/uart16550_{view}.hjson"]
+        for view in ("main", "wo", "dl")
+    ],
     # vendored hardware dependencies
     ["util/vendor.py", "vendor/opentitan.vendor.hjson"],
 ]

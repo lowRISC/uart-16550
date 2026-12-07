@@ -50,6 +50,7 @@ class uart16550_env extends uvm_env;
 
   function void connect_phase(uvm_phase phase);
     super.connect_phase(phase);
+    cfg.tl_sequencer_h = m_tl_agent.sequencer;
     m_uart_agent.monitor.tx_analysis_port.connect(tx_fifo.analysis_export);
     m_alert_agent.m_alert_port.connect(alert_fifo.analysis_export);
     // The agent vif is known once the agent is built. 1 Mbaud: registers.md DLL row.
@@ -60,7 +61,7 @@ class uart16550_env extends uvm_env;
     fork
       check_tx_frames();
       check_alert_items();
-      check_alert_channel();
+      monitor_alert_resets();
     join_none
   endtask
 
@@ -99,12 +100,30 @@ class uart16550_env extends uvm_env;
     end
   endtask
 
+  // Re-arm the initialization check for each reset, including CSR reset tests.
+  virtual task monitor_alert_resets();
+    forever begin
+      wait (cfg.m_alert_agent_cfg.vif.rst_n === 1'b0);
+      alert_init_done = 0;
+      fork begin : reset_isolation
+        fork
+          check_alert_channel();
+          begin
+            wait (cfg.m_alert_agent_cfg.vif.rst_n === 1'b1);
+            wait (cfg.m_alert_agent_cfg.vif.rst_n === 1'b0);
+          end
+        join_any
+        disable fork;
+      end join
+    end
+  endtask
+
   // True when the differential pair is a known, correctly encoded value.
   function bit pair_ok(logic p, logic n);
     return (p ^ n) === 1'b1;
   endfunction
 
-  // Alert channel checks (doc/dv/README.md "Alert channel"; OpenTitan alert_handler theory of
+  // Alert channel checks (doc/dv/smoke_contract.md "Alert channel"; OpenTitan alert_handler theory of
   // operation, "Differential Alert Signaling" and the in-band initialization text).
   // Sampled on the falling clock edge, away from the rising-edge updates of both sides.
   virtual task check_alert_channel();
@@ -139,16 +158,16 @@ class uart16550_env extends uvm_env;
     alert_init_done = 1;
     `uvm_info(`gfn, "Alert channel initialization done", UVM_LOW)
 
-    // Phase 2: normal operation. All pairs correctly encoded and no native alert.
+    // Phase 2: alert_tx is DUT behavior; ack/ping are stimulus-validity guards.
     forever begin
       @(negedge vif.clk);
-      if (!pair_ok(vif.alert_tx.alert_p, vif.alert_tx.alert_n) ||
-          !pair_ok(vif.alert_rx.ack_p, vif.alert_rx.ack_n) ||
+      if (vif.rst_n !== 1'b1) continue;
+      if (!pair_ok(vif.alert_rx.ack_p, vif.alert_rx.ack_n) ||
           !pair_ok(vif.alert_rx.ping_p, vif.alert_rx.ping_n)) begin
-        `uvm_error(`gfn, $sformatf("Alert pair wrongly encoded: alert %b%b ack %b%b ping %b%b",
-                                   vif.alert_tx.alert_p, vif.alert_tx.alert_n,
-                                   vif.alert_rx.ack_p, vif.alert_rx.ack_n,
-                                   vif.alert_rx.ping_p, vif.alert_rx.ping_n))
+        `uvm_error(`gfn, "Alert agent drove invalid ack/ping encoding after initialization")
+      end
+      if (!pair_ok(vif.alert_tx.alert_p, vif.alert_tx.alert_n)) begin
+        `uvm_error(`gfn, "DUT alert output is wrongly encoded after initialization")
       end else if (vif.alert_tx.alert_p === 1'b1) begin
         `uvm_error(`gfn, "Alert sent (alert_p = 1), but no alert is expected")
       end

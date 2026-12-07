@@ -20,12 +20,37 @@
 
   // Added to the common "TEST PASSED CHECKS" pattern: all pass patterns must be seen, so a run
   // only passes if the test also reached and ran its end checks.
-  run_pass_patterns: ["^UART16550_SMOKE_END_CHECKS_DONE$"]
+  run_pass_patterns: ["^UART16550_TEST_END_CHECKS_DONE$"]
 
   tests: [
     {
       name: uart16550_smoke
       uvm_test: uart16550_smoke_test
+    }
+    {
+      name: uart16550_csr_hw_reset
+      uvm_test: uart16550_csr_test
+      run_opts: ["+csr_test=hw_reset"]
+    }
+    {
+      name: uart16550_csr_rw
+      uvm_test: uart16550_csr_test
+      run_opts: ["+csr_test=rw"]
+    }
+    {
+      name: uart16550_csr_bit_bash
+      uvm_test: uart16550_csr_test
+      run_opts: ["+csr_test=bit_bash"]
+    }
+    {
+      name: uart16550_csr_aliasing
+      uvm_test: uart16550_csr_test
+      run_opts: ["+csr_test=aliasing"]
+    }
+    {
+      name: uart16550_csr_banking
+      uvm_test: uart16550_csr_test
+      run_opts: ["+csr_test=banking"]
     }
   ]
 
@@ -36,8 +61,15 @@
       reseed: 1
     }
     {
+      name: csr
+      tests: ["uart16550_csr_hw_reset", "uart16550_csr_rw", "uart16550_csr_bit_bash",
+              "uart16550_csr_aliasing", "uart16550_csr_banking"]
+      reseed: 1
+    }
+    {
       name: nightly
-      tests: ["uart16550_smoke"]
+      tests: ["uart16550_smoke", "uart16550_csr_hw_reset", "uart16550_csr_rw",
+              "uart16550_csr_bit_bash", "uart16550_csr_aliasing", "uart16550_csr_banking"]
     }
   ]
 }

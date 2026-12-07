@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// Top of the UART 16550 V1 smoke bench. Tie-offs and observed outputs follow doc/dv/README.md,
+// Top of the UART 16550 V1 smoke bench. Tie-offs and observed outputs follow doc/dv/smoke_contract.md,
 // "Auxiliary outputs and tie-offs".
 module tb;
   import uvm_pkg::*;
@@ -62,10 +62,14 @@ module tb;
   // output is known out of reset before it is decoded.
   `ASSERT_KNOWN(CioTxKnown_A, cio_tx, clk, !rst_n)
 
-  // The wrapper README says these interrupts are never enabled, so they stay low.
+  // The wrapper permanently disables these two outputs (IP README).
   `ASSERT(IntrTxWatermarkLow_A, intr_tx_watermark === 1'b0, clk, !rst_n)
   `ASSERT(IntrTxDoneLow_A, intr_tx_done === 1'b0, clk, !rst_n)
-  `ASSERT(IntrRxTimeoutLow_A, intr_rx_timeout === 1'b0, clk, !rst_n)
+  // Only the polled smoke assumes IER=0 throughout. CSR tests may enable interrupts.
+  string csr_test_mode;
+  bit is_csr_test;
+  initial is_csr_test = $value$plusargs("csr_test=%s", csr_test_mode);
+  `ASSERT(IntrRxTimeoutLow_A, intr_rx_timeout === 1'b0, clk, !rst_n || is_csr_test)
 
   initial begin
     dv_report_server m_report_server;
