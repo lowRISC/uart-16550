@@ -180,4 +180,3 @@ The receiver agent uses the DUT clock (`is_async=0`); the DUT retains its defaul
 `AlertAsyncOn=1` synchronizers. These settings control different things. This smoke does not
 qualify asynchronous clocks or differential skew. During normal operation the ack/ping encoding
 checks validate agent-driven inputs, while alert encoding and sender behavior check DUT outputs.
-
