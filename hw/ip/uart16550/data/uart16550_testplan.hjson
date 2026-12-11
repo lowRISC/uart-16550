@@ -1,0 +1,197 @@
+// Copyright lowRISC and contributors (COSMIC project).
+// Licensed under the Apache License, Version 2.0, see LICENSE for details.
+// SPDX-License-Identifier: Apache-2.0
+//
+// UART 16550 wrapper testplan.
+//
+// V1 includes datapath smoke and common CSR tests. Contracts and exclusions are in
+// doc/dv/smoke_contract.md and doc/dv/csr_tests.md. Empty test mappings mean planned work,
+// including V1 random-reset CSR testing; this plan does not claim complete V1 sign-off.
+//
+// Sources: TI PC16550D datasheet SNLS378C (Rev C, May 2015), modified by the
+// documented exceptions in README.md and doc/registers.md of this IP.
+{
+  name: "uart16550"
+
+  testpoints: [
+    ////////
+    // V1 //
+    ////////
+    {
+      name: smoke
+      desc: '''
+            Exercise TX and RX at 50 MHz / about 1 Mbaud / 8N1, with IER=0.
+            Setup: reset with SOUT idle high, check the documented reset subset, program DLL/DLM,
+            LCR and FCR, and check IIR=0xC1 after FIFO enable. Detailed source-backed setup is in
+            doc/dv/smoke_contract.md; full model-driven CSR checks have separate testpoints.
+
+            TX: write 0x55, 0x01, 0x80, 0x00 to THR. Check four ordered 8N1 frames, start/stop bits,
+            no unexpected frame, an empty expected queue, and bounded THRE/TEMT completion.
+            RX: drive 0xAA, 0x02, 0x40, 0x7E. Poll DR with a deadline, checking error bits and upper
+            data bytes on EVERY LSR read before they can clear. Check all four RBR bytes in order.
+            Finish with a two-character quiet window and LSR=0x60; exact TX/RX counts must be four.
+
+            Global checks: the two permanently disabled TX interrupt outputs stay low;
+            RX-timeout stays low for this IER=0 configuration. The alert sender completes bounded
+            initialization after reset and then sends no alert, with valid alert output encoding.
+            Ack/ping encoding guards the agent-driven stimulus. No asynchronous/skew coverage is
+            claimed. TL-UL protocol assertions remain active throughout.
+            '''
+      stage: V1
+      tests: ["uart16550_smoke"]
+    }
+    {
+      name: csr_hw_reset
+      desc: '''
+            Use OpenTitan csr_write_seq followed by DUT/RAL reset and csr_hw_reset_seq, for the
+            main and divisor register views separately. Read eligible CSRs against HJSON reset
+            values (including SCR/DLL/DLM). Select DLAB after reset to access the divisor view.
+            Preserve documented field exclusions and explicitly cover intentional aliases below.
+            See doc/dv/csr_tests.md for the frontdoor and exclusion rationale.
+            '''
+      stage: V1
+      tests: ["uart16550_csr_hw_reset"]
+    }
+    {
+      name: csr_rw
+      desc: '''
+            Run the common OpenTitan csr_rw_seq on the main and divisor views: random writes and
+            readback against RAL predictions respecting access policies and documented exclusions.
+            Full-word TL accesses only here; directed mask/upper-byte cases are in csr_banking.
+            '''
+      stage: V1
+      tests: ["uart16550_csr_rw"]
+    }
+    {
+      name: csr_bit_bash
+      desc: '''
+            Run the common OpenTitan csr_bit_bash_seq on eligible main/divisor register bits,
+            checking that each write affects only the writable modeled bits. Keep bank-select
+            and side-effect exclusions explicit in doc/dv/csr_tests.md.
+            '''
+      stage: V1
+      tests: ["uart16550_csr_bit_bash"]
+    }
+    {
+      name: csr_aliasing
+      desc: '''
+            Run the common OpenTitan csr_aliasing_seq with one write per chunk and read ALL
+            registers after each write, in each DLAB view separately. Compare against RAL to
+            detect unintended address aliases. Intentional cross-bank/read-write aliases are
+            checked by csr_banking, not treated as ordinary storage.
+            '''
+      stage: V1
+      tests: ["uart16550_csr_aliasing"]
+    }
+    {
+      name: csr_banking
+      desc: '''
+            Write distinct DLL/DLM and IER values, switch DLAB and check each bank is preserved.
+            Read empty RBR as zero independently of DLL; write THR, check the transmitted frame
+            and confirm DLL is unchanged. Write FCR through its model and check FIFO enable
+            through the shared IIR read address with interrupts disabled.
+            Check 32-byte address wrap, ignored upper write data, no effect when byte lane zero
+            is masked off, and a masked read returning zero. Generic exclusions do not imply
+            these intentional aliases are untested. Full FIFO clear and interrupt side effects
+            remain in their feature testpoints.
+            '''
+      stage: V1
+      tests: ["uart16550_csr_banking"]
+    }
+    {
+      name: csr_mem_rw_with_rand_reset
+      desc: '''
+            Planned: interrupt CSR accesses with random reset, then check all valid reset values
+            and restore each bank correctly. This is V1 work still outstanding; the current
+            csr_hw_reset test resets between completed sequences, not during outstanding traffic.
+            There is no software-addressable memory or regwen register in this wrapper.
+            '''
+      stage: V1
+      tests: []
+    }
+
+    ////////
+    // V2 //
+    ////////
+    {
+      name: tl_errors
+      desc: '''
+            Non-zero a_address[1:0] returns an error. Documented gaps (integrity not checked,
+            PutPartialData and size != 2) are recorded but not used as checks until implemented.
+            '''
+      stage: V2
+      tests: []
+    }
+    {
+      name: interrupts
+      desc: '''
+            IER enables, IIR identification and priority, and the interrupt outputs, including the
+            documented IIR exceptions. Expected behavior follows the current wrapper register specification; cover receive-timeout
+            behavior and its priority relative to receive-data-available.
+            '''
+      stage: V2
+      tests: []
+    }
+    {
+      name: fifo_levels
+      desc: '''
+            TX FIFO 32 bytes and RX FIFO 64 bytes: full, writes to a full XMIT FIFO dropped,
+            RCVR overrun (LSR.OE), FCR FIFO reset, trigger levels.
+            '''
+      stage: V2
+      tests: []
+    }
+    {
+      name: rx_errors
+      desc: '''
+            Parity error, framing error and break detection, with the reporting timing in the
+            doc/registers.md LSR row, and LSR[7]. Characters with a framing or parity error are
+            not pushed into the RCVR FIFO (README.md, Functional differences).
+
+            LSR[7] covers PE, FE and BI only, not OE (doc/registers.md LSR row: LSR[7] is the OR
+            of PE, FE and BI; datasheet Section 8.6.3, bit 7).
+            - After a PE, FE or BI error, read LSR: that error bit and LSR[7] are set.
+            - After an isolated overrun (no PE, FE or BI pending), read LSR: OE is set and
+              LSR[7] is 0.
+            Clear-on-read (datasheet Section 8.6.3): OE, PE, FE and BI are cleared when LSR is
+            read, and LSR[7] is cleared by an LSR read when no further error remains. Read LSR a
+            second time with no new error in between: OE, PE, FE, BI and LSR[7] are all 0.
+            '''
+      stage: V2
+      tests: []
+    }
+    {
+      name: line_config
+      desc: '''
+            Parity enable and even/odd select, ignored WLS/STB/stick parity writes, TX break
+            (LCR[6]), and loopback (MCR.LOOP) with the related MSR bits.
+            '''
+      stage: V2
+      tests: []
+    }
+    {
+      name: alerts
+      desc: '''
+            Directed alert fault injection and ping handshakes for the fatal_fault alert. Passive
+            alert protocol checking is already part of V1 (smoke). The 16550 map has
+            no ALERT_TEST register, so a generic register-based alert test needs adapting rather
+            than reusing as is.
+            '''
+      stage: V2
+      tests: []
+    }
+
+    ////////
+    // V3 //
+    ////////
+    {
+      name: stress_all_with_rand_reset
+      desc: '''
+            Random mixes of the V2 tests, reset during active transfers, baud tolerance of the
+            receiver, and coverage closure.
+            '''
+      stage: V3
+      tests: []
+    }
+  ]
+}
