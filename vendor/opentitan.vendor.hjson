@@ -8,8 +8,7 @@
 
     upstream: {
         url: "https://github.com/lowRISC/opentitan"
-        // Pinned to the lock revision so the description alone is reproducible.
-        rev: "012fb0fe3042a2ab97f9fa045520286486a4b98f"
+        rev: "master"
     }
 
     mapping: [
