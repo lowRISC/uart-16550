@@ -11,6 +11,7 @@
 # components vendored and patched with `vendor.py`.
 
 import argparse
+from pathlib import Path
 import subprocess
 import sys
 
@@ -42,6 +43,12 @@ COMMANDS: list[list[str]] = [
         "-o",
         "hw/ip/uart16550/rdl/uart16550_dl.rdl",
         "hw/ip/uart16550/data/uart16550_dl.hjson"
+    ],
+    # UVM register models generated from the same three authoritative register views.
+    *[
+        ["vendor/opentitan/util/regtool.py", "-s", "-t", "hw/ip/uart16550/dv/ral",
+         f"hw/ip/uart16550/data/uart16550_{view}.hjson"]
+        for view in ("main", "wo", "dl")
     ],
     # vendored hardware dependencies
     ["util/vendor.py", "vendor/opentitan.vendor.hjson"],
@@ -76,6 +83,12 @@ def main():
         joined_cmdline = " ".join(cmdline)
         print(f"running '{joined_cmdline}'...")
         run_subprocess(cmdline)
+        # Reggen emits a blank line after endpackage. Keep committed RAL reproducible
+        # and free of trailing blank lines without patching the vendored generator.
+        if cmdline[0].endswith("/regtool.py") and "-s" in cmdline:
+            out_dir = Path(cmdline[cmdline.index("-t") + 1])
+            ral = out_dir / f"{Path(cmdline[-1]).stem}_ral_pkg.sv"
+            ral.write_bytes(ral.read_bytes().rstrip(b"\n") + b"\n")
 
         if not args.check:
             continue
